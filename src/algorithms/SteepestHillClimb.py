@@ -29,7 +29,7 @@ class SteepestHillClimbing:
             
             # Mengganti kubus awal dengan kubus tetangga terbaik
             if best_score < self.objective_function:
-                self.initial_state = best_score
+                self.initial_state = best_neighbor
                 self.objective_function = best_score
                 self.history.append(self.objective_function)
                 print(f"Iterasi {iteration_count}: Skor sekarang = {self.objective_function}")

@@ -26,27 +26,22 @@ class MagicCube:
         if cube.shape != (self.N, self.N, self.N):
             raise ValueError(f"Ukuran kubus adalah {cube.shape}, seharusnya {(self.N, self.N, self.N)}")
 
-        # Menghitung skor dari setiap baris, kolom, dan diagonal
-        score = 0
-        
-        # Menghitung skor dari diagonal kubus
-        score += abs(np.sum([cube[i, i, i] for i in range(self.N)]) - self.MAGIC_NUMBER)
-        score += abs(np.sum([cube[i, i, self.N - i - 1] for i in range(self.N)]) - self.MAGIC_NUMBER)
-
-        target = self.MAGIC_NUMBER * self.N
-        for i in range(self.N):
-            # Menghitung skor dari diagonal 
-            score += abs(np.sum(np.diagonal(cube[i, :, :])) - self.MAGIC_NUMBER)
-            score += abs(np.sum(np.diagonal(np.fliplr(cube[i, :, :]))) - self.MAGIC_NUMBER)
-            score += abs(np.sum(np.diagonal(cube[:, i, :])) - self.MAGIC_NUMBER)
-            score += abs(np.sum(np.diagonal(np.fliplr(cube[:, i, :]))) - self.MAGIC_NUMBER)
-            score += abs(np.sum(np.diagonal(cube[:, :, i])) - self.MAGIC_NUMBER)
-            score += abs(np.sum(np.diagonal(np.fliplr(cube[:, :, i]))) - self.MAGIC_NUMBER)
-
-            score += abs(np.sum(cube[i, :, :]) - target)
-            score += abs(np.sum(cube[:, i, :]) - target)
-            score += abs(np.sum(cube[:, :, i]) - target)
-
+        # Skor = jumlah |sum - magic number| untuk 109 garis: 25 baris, 25 kolom,
+        # 25 tiang, 30 diagonal bidang, dan 4 diagonal ruang.
+        # (Versi sebelumnya menjumlahkan seluruh bidang, bukan tiap baris/kolom.)
+        N, M = self.N, self.MAGIC_NUMBER
+        r = range(N)
+        score = int(np.abs(cube.sum(axis=0) - M).sum())
+        score += int(np.abs(cube.sum(axis=1) - M).sum())
+        score += int(np.abs(cube.sum(axis=2) - M).sum())
+        for t in r:
+            for plane in (cube[t, :, :], cube[:, t, :], cube[:, :, t]):
+                score += abs(int(np.trace(plane)) - M)
+                score += abs(int(np.trace(np.fliplr(plane))) - M)
+        score += abs(sum(int(cube[s, s, s]) for s in r) - M)
+        score += abs(sum(int(cube[s, s, N - 1 - s]) for s in r) - M)
+        score += abs(sum(int(cube[s, N - 1 - s, s]) for s in r) - M)
+        score += abs(sum(int(cube[N - 1 - s, s, s]) for s in r) - M)
         return score
 
     # Mencari tetangga dari kubus

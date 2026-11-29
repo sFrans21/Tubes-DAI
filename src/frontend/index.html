@@ -4,58 +4,125 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Magic Cube Solver</title>
-    <link rel="stylesheet" href="static/styles.css" />
+    <meta name="description" content="Solve a 5×5×5 diagonal magic cube live with Hill-Climbing, Simulated Annealing and a Genetic Algorithm." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   </head>
   <body>
-    <header>
-      <h1>Magic Cube Solver</h1>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Magic Cube 5×5×5</h1>
+        <p>Arrange the numbers 1–125 so every row, column, pillar and diagonal sums to <b>315</b>.</p>
+      </div>
+      <div class="top-actions">
+        <button id="lang-toggle" class="ghost" title="Switch language" aria-label="Switch language">
+          <span data-l="en">EN</span> / <span data-l="id">ID</span>
+        </button>
+        <button id="theme-toggle" class="ghost icon" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
     </header>
 
-    <div id="cube-container">
-      <!-- Input untuk jumlah populasi dan iterasi -->
-      <div class="input-controls">
-        <label for="population-size">Population Size:</label>
-        <input type="number" id="population-size" min="1" value="50" />
-        <br /><br />
-        <label for="iterations">Iterations:</label>
-        <input type="number" id="iterations" min="1" value="1000" />
-        <br /><br />
-        <button id="generate-input">Generate Cube</button>
-      </div>
+    <main class="layout">
+      <!-- Controls -->
+      <aside class="panel controls">
+        <h2>Algorithm</h2>
+        <div class="tabs" role="tablist" id="algo-tabs">
+          <button role="tab" data-algo="hill_climbing" class="active">Steepest Hill-Climbing</button>
+          <button role="tab" data-algo="simulated_annealing">Simulated Annealing</button>
+          <button role="tab" data-algo="genetic">Genetic Algorithm</button>
+        </div>
+        <p class="algo-desc" id="algo-desc"></p>
 
-      <!-- Menampilkan hasil -->
-      <div id="output-container">
-        <h2>Results</h2>
-        <pre id="output"></pre>
-      </div>
-    </div>
+        <form id="params" autocomplete="off"></form>
 
-    <script>
-      document
-        .getElementById("generate-input")
-        .addEventListener("click", async function () {
-          const populationSize =
-            document.getElementById("population-size").value;
-          const iterations = document.getElementById("iterations").value;
+        <label class="field">
+          <span>Seed <small>(empty = random)</small></span>
+          <input type="number" id="seed" min="0" max="4294967295" step="1" placeholder="random" />
+        </label>
 
-          const response = await fetch("/solve_cube", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              population_size: populationSize,
-              iterations: iterations,
-            }),
-          });
+        <div class="buttons">
+          <button id="run" class="primary">Run</button>
+          <button id="stop" class="danger" disabled>Stop</button>
+          <button id="shuffle" class="ghost" title="Generate a new random cube">Shuffle</button>
+        </div>
+        <p class="status" id="status" role="status">Ready.</p>
+      </aside>
 
-          const data = await response.json();
-          document.getElementById("output").textContent = JSON.stringify(
-            data.result,
-            null,
-            2
-          );
-        });
-    </script>
+      <!-- 3D view -->
+      <section class="panel viewer">
+        <div class="viewer-toolbar">
+          <label>Spread
+            <input type="range" id="explode" min="0" max="2.5" step="0.05" value="0.6" />
+          </label>
+          <label>Layer
+            <select id="layer-focus">
+              <option value="-1">All</option>
+              <option value="0">1 (bottom)</option>
+              <option value="1">2</option>
+              <option value="2">3</option>
+              <option value="3">4</option>
+              <option value="4">5 (top)</option>
+            </select>
+          </label>
+          <label>Color
+            <select id="color-mode">
+              <option value="heat">Line error</option>
+              <option value="value">Value</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="autorotate" checked /> Rotate</label>
+        </div>
+        <div id="cube3d" class="cube3d"></div>
+        <div id="tooltip" class="tooltip" hidden></div>
+        <div class="legend">
+          <span>hits 315</span><i class="bar"></i><span>far from 315</span>
+        </div>
+      </section>
+
+      <!-- Stats & charts -->
+      <section class="panel stats">
+        <div class="cards">
+          <div class="card"><span>Initial score</span><b id="s-initial">–</b></div>
+          <div class="card"><span>Current score</span><b id="s-current">–</b></div>
+          <div class="card accent"><span>Best score</span><b id="s-best">–</b></div>
+          <div class="card"><span>Lines = 315</span><b id="s-lines">–</b></div>
+          <div class="card"><span id="s-iter-label">Iterations</span><b id="s-iter">–</b></div>
+          <div class="card"><span>Duration</span><b id="s-time">–</b></div>
+          <div class="card"><span id="s-extra-label">Accepted swaps</span><b id="s-extra">–</b></div>
+          <div class="card"><span>Result</span><b id="s-reason">–</b></div>
+        </div>
+        <div class="chart-box"><canvas id="chart-score"></canvas></div>
+        <div class="chart-box small" id="chart-prob-box" hidden><canvas id="chart-prob"></canvas></div>
+      </section>
+
+      <!-- Layer grids -->
+      <section class="panel layers">
+        <h2>Layers <small>(row sums on the right, column sums below)</small></h2>
+        <div id="layer-grids" class="layer-grids"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      DAI course project · Steepest-Ascent Hill-Climbing, Simulated Annealing, Genetic Algorithm ·
+      <a href="https://github.com/sFrans21/Tubes-DAI" target="_blank" rel="noopener">GitHub</a>
+    </footer>
+
+    <script type="module" src="/static/app.js"></script>
   </body>
 </html>
