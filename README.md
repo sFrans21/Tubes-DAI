@@ -49,14 +49,21 @@ uvicorn src.backend.main:app --reload
 
 Open http://localhost:8000. Run the tests with `pytest`.
 
-### Deploy to Render (free)
+### Deploy to Hugging Face Spaces (free, no credit card)
 
-1. Push this repository to GitHub.
-2. In the Render dashboard choose **New → Blueprint** and select the repository. Render reads `render.yaml` and builds the `Dockerfile`.
-3. When the build finishes, the site is live at `https://<service-name>.onrender.com`.
+1. Create an account at https://huggingface.co, then **New Space** → SDK **Docker** → template **Blank** → hardware **CPU basic (free)** → **Public**.
+2. Create an access token with **Write** permission at https://huggingface.co/settings/tokens.
+3. From the repo root, run (Git Bash on Windows):
 
-Free instances sleep after ~15 minutes without traffic, so the first request can take ~30–60 s.
-Each run is limited to 60 s and 2 simultaneous runs (`MAX_RUN_SECONDS`, `MAX_CONCURRENT_RUNS` in `render.yaml`).
+   ```bash
+   bash scripts/deploy_hf.sh <hf-username>/<space-name>
+   ```
+
+   When git asks, enter your HF username and paste the token as the password.
+4. The Space builds the `Dockerfile`; when it shows **Running**, the site is live at `https://<hf-username>-<space-name>.hf.space`.
+
+Re-run the script after every change you want to publish. Free Spaces sleep after ~48 h without visitors and wake on the next visit.
+Each run is limited to 60 s and 2 simultaneous runs (`MAX_RUN_SECONDS`, `MAX_CONCURRENT_RUNS` environment variables; set them under the Space's **Settings → Variables**).
 Any other Docker host works too: `docker build -t magic-cube . && docker run -p 8000:8000 magic-cube`.
 
 ## Setup and Run Instructions (CLI scripts)
