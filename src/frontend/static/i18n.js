@@ -81,19 +81,14 @@ const ID = {
   Temperature: "Suhu",
   // status
   "New random cube (seed {0}). Press Run.": "Kubus acak baru (seed {0}). Tekan Jalankan.",
-  "Could not reach the server.": "Gagal menghubungi server.",
-  "Connecting… (the free server can take ~30 s to wake up)":
-    "Menghubungkan… (server gratis bisa butuh ±30 detik untuk bangun)",
+  "Loading Python… (the first visit downloads ~15 MB)": "Memuat Python… (kunjungan pertama mengunduh ±15 MB)",
+  "Could not load Python in this browser.": "Python tidak bisa dimuat di browser ini.",
   "Running…": "Berjalan…",
   "{0} swaps": "{0} swap",
   "Found a perfect magic cube!": "Kubus ajaib sempurna ditemukan!",
   "Done: score down {0}% ({1} → {2}). Showing the best cube.":
     "Selesai: skor turun {0}% ({1} → {2}). Menampilkan kubus terbaik.",
-  "The server is busy with other runs. Try again in a moment.":
-    "Server sedang sibuk menjalankan solver lain. Coba lagi sebentar.",
-  "Lost connection to the server, or invalid parameters.": "Koneksi ke server terputus atau parameter tidak valid.",
   "Stopped. Showing the last state.": "Dihentikan. Menampilkan state terakhir.",
-  "Could not load data from the server.": "Tidak bisa memuat data dari server.",
 };
 
 let saved = null;

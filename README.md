@@ -27,7 +27,8 @@ of the objective (plus acceptance probability/temperature for SA and population 
 
 - `src/core/magic_cube.py`: the 109 lines (25 rows, 25 columns, 25 pillars, 30 plane diagonals, 4 space diagonals) and a vectorised/incremental objective function.
 - `src/core/solvers.py`: Steepest-Ascent Hill-Climbing, Simulated Annealing and the Genetic Algorithm as generators that stream progress.
-- `src/backend/main.py`: FastAPI app; `GET /api/solve/{hill_climbing|simulated_annealing|genetic}` streams progress with Server-Sent Events.
+- `src/frontend/static/solver-worker.js`: runs the Python in `src/core` **in the visitor's browser** with [Pyodide](https://pyodide.org) (Python + numpy compiled to WebAssembly), in a Web Worker. No server is needed, so the site can be hosted as plain static files. The first visit downloads ~15 MB and takes a few seconds before **Run** is enabled.
+- `src/backend/main.py`: FastAPI app for local development; serves the page (and `src/core` at `/py` for the worker). It also still has the older SSE API (`GET /api/solve/...`), which the page no longer uses.
 
 ### Run locally
 
@@ -51,7 +52,7 @@ Open http://localhost:8000. Run the tests with `pytest`.
 
 ### Deploy to Hugging Face Spaces (free, no credit card)
 
-1. Create an account at https://huggingface.co, then **New Space** → SDK **Docker** → template **Blank** → hardware **CPU basic (free)** → **Public**.
+1. Create an account at https://huggingface.co, then **New Space** → SDK **Static** → template **Blank** → **Public**.
 2. Create an access token with **Write** permission at https://huggingface.co/settings/tokens.
 3. From the repo root, run (Git Bash on Windows):
 
@@ -60,11 +61,9 @@ Open http://localhost:8000. Run the tests with `pytest`.
    ```
 
    When git asks, enter your HF username and paste the token as the password.
-4. The Space builds the `Dockerfile`; when it shows **Running**, the site is live at `https://<hf-username>-<space-name>.hf.space`.
+4. The site is live at `https://<hf-username>-<space-name>.static.hf.space` (also linked from the Space page).
 
-Re-run the script after every change you want to publish. Free Spaces sleep after ~48 h without visitors and wake on the next visit.
-Each run is limited to 60 s and 2 simultaneous runs (`MAX_RUN_SECONDS`, `MAX_CONCURRENT_RUNS` environment variables; set them under the Space's **Settings → Variables**).
-Any other Docker host works too: `docker build -t magic-cube . && docker run -p 8000:8000 magic-cube`.
+Re-run the script after every change you want to publish. The script publishes `index.html`, `static/` and `src/core/*.py` (as `py/`); any static host with that layout works.
 
 ## Setup and Run Instructions (CLI scripts)
 

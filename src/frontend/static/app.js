@@ -59,7 +59,6 @@ let CELL_LINES = [];       // for each cell: indices of lines through it
 let algo = "hill_climbing";
 let cube = [];
 let colorMode = "heat";
-let source = null;
 let runStart = 0;
 let timer = null;
 let running = false;
@@ -354,108 +353,114 @@ function readSeed() {
   return s;
 }
 
-async function shuffle() {
-  const seed = Math.floor(Math.random() * 2 ** 31);
-  $("seed").value = seed;
-  const res = await fetch(`/api/random-cube?seed=${seed}`);
-  const data = await res.json();
-  resetStats();
-  resetCharts();
-  $("s-initial").textContent = fmt(data.score);
-  $("s-current").textContent = fmt(data.score);
-  render(data.cube, { flash: false });
-  setStatus(t("New random cube (seed {0}). Press Run.", seed));
-}
-$("shuffle").addEventListener("click", () => shuffle().catch(() => setStatus(t("Could not reach the server."), "error")));
 
 // ------------------------------------------------------------------ //
-// Running a solver (Server-Sent Events)
+// Python solvers run in a Web Worker (Pyodide), no server needed
 // ------------------------------------------------------------------ //
+const worker = new Worker("static/solver-worker.js");
+let runId = 0;        // id of the run whose messages we still show
+let readyResolve;
+const workerReady = new Promise((r) => (readyResolve = r));
+let randomResolve = null;
+
+function shuffle() {
+  const seed = Math.floor(Math.random() * 2 ** 31);
+  $("seed").value = seed;
+  return new Promise((resolve) => {
+    randomResolve = (data) => {
+      resetStats();
+      resetCharts();
+      $("s-initial").textContent = fmt(data.score);
+      $("s-current").textContent = fmt(data.score);
+      render(data.cube, { flash: false });
+      setStatus(t("New random cube (seed {0}). Press Run.", seed));
+      resolve();
+    };
+    worker.postMessage({ cmd: "random", seed });
+  });
+}
+$("shuffle").addEventListener("click", shuffle);
+
 function start() {
   const form = $("params");
   if (!form.reportValidity()) return;
-  const params = new URLSearchParams(new FormData(form));
-  const seed = readSeed();
-  $("seed").value = seed;
-  params.set("seed", seed);
+  const params = {};
+  for (const p of ALGOS[algo].params) {
+    const v = form.elements[p.key].value;
+    params[p.key] = p.step === 1 ? parseInt(v, 10) : parseFloat(v);
+  }
+  params.seed = readSeed();
+  $("seed").value = params.seed;
 
   resetStats();
   resetCharts();
   setRunning(true);
-  setStatus(t("Connecting… (the free server can take ~30 s to wake up)"));
-
-  const es = new EventSource(`/api/solve/${algo}?${params}`);
-  source = es;
-  let finished = false;
-
-  es.addEventListener("init", (e) => {
-    const d = JSON.parse(e.data);
-    $("s-initial").textContent = fmt(d.score);
-    $("s-current").textContent = fmt(d.score);
-    $("s-best").textContent = fmt(d.score);
-    render(d.cube, { flash: false });
-    setStatus(t("Running…"));
-  });
-
-  es.addEventListener("progress", (e) => {
-    const d = JSON.parse(e.data);
-    addPoints(d.points);
-    scoreChart.update("none");
-    if (algo === "simulated_annealing") probChart.update("none");
-    $("s-current").textContent = fmt(d.score);
-    $("s-best").textContent = fmt(d.best);
-    $("s-iter").textContent = fmt(d.iter);
-    if (algo === "genetic") {
-      const last = d.points[d.points.length - 1];
-      if (last?.a != null) $("s-extra").textContent = fmt(Math.round(last.a));
-    } else if (algo === "simulated_annealing") {
-      // stuck count arrives with "done"; show accepted swaps meanwhile
-      $("s-extra").textContent = t("{0} swaps", fmt(d.swaps));
-    }
-    render(d.cube, { flash: !d.restart });
-  });
-
-  es.addEventListener("done", (e) => {
-    finished = true;
-    const d = JSON.parse(e.data);
-    es.close();
-    setRunning(false);
-    render(d.cube, { flash: false });
-    $("s-best").textContent = fmt(d.final_score);
-    $("s-iter").textContent = fmt(d.iterations);
-    $("s-time").textContent = `${d.duration.toFixed(2)} s`;
-    $("s-reason").textContent = t(REASONS[d.reason] || d.reason);
-    if (algo === "simulated_annealing") $("s-extra").textContent = fmt(d.stuck_count);
-    if (algo === "hill_climbing") $("s-extra").textContent = `${d.sideways_moves} / ${d.restarts}`;
-    const pct = (d.initial_score ? 100 * (1 - d.final_score / d.initial_score) : 0)
-      .toLocaleString(locale, { maximumFractionDigits: 1 });
-    setStatus(
-      d.reason === "solved"
-        ? t("Found a perfect magic cube!")
-        : t("Done: score down {0}% ({1} → {2}). Showing the best cube.", pct, fmt(d.initial_score), fmt(d.final_score)),
-      "ok"
-    );
-  });
-
-  es.addEventListener("busy", (e) => {
-    finished = true;
-    es.close();
-    setRunning(false);
-    setStatus(t(JSON.parse(e.data).message), "error");
-  });
-
-  es.onerror = () => {
-    if (finished) return;
-    es.close();
-    setRunning(false);
-    setStatus(t("Lost connection to the server, or invalid parameters."), "error");
-  };
+  setStatus(t("Running…"));
+  worker.postMessage({ cmd: "solve", run: ++runId, algo, params });
 }
 
+function onInit(d) {
+  $("s-initial").textContent = fmt(d.score);
+  $("s-current").textContent = fmt(d.score);
+  $("s-best").textContent = fmt(d.score);
+  render(d.cube, { flash: false });
+}
+
+function onProgress(d) {
+  addPoints(d.points);
+  scoreChart.update("none");
+  if (algo === "simulated_annealing") probChart.update("none");
+  $("s-current").textContent = fmt(d.score);
+  $("s-best").textContent = fmt(d.best);
+  $("s-iter").textContent = fmt(d.iter);
+  if (algo === "genetic") {
+    const last = d.points[d.points.length - 1];
+    if (last?.a != null) $("s-extra").textContent = fmt(Math.round(last.a));
+  } else if (algo === "simulated_annealing") {
+    // stuck count arrives with "done"; show accepted swaps meanwhile
+    $("s-extra").textContent = t("{0} swaps", fmt(d.swaps));
+  }
+  render(d.cube, { flash: !d.restart });
+}
+
+function onDone(d) {
+  setRunning(false);
+  render(d.cube, { flash: false });
+  $("s-best").textContent = fmt(d.final_score);
+  $("s-iter").textContent = fmt(d.iterations);
+  $("s-time").textContent = `${d.duration.toFixed(2)} s`;
+  $("s-reason").textContent = t(REASONS[d.reason] || d.reason);
+  if (algo === "simulated_annealing") $("s-extra").textContent = fmt(d.stuck_count);
+  if (algo === "hill_climbing") $("s-extra").textContent = `${d.sideways_moves} / ${d.restarts}`;
+  const pct = (d.initial_score ? 100 * (1 - d.final_score / d.initial_score) : 0)
+    .toLocaleString(locale, { maximumFractionDigits: 1 });
+  setStatus(
+    d.reason === "solved"
+      ? t("Found a perfect magic cube!")
+      : t("Done: score down {0}% ({1} → {2}). Showing the best cube.", pct, fmt(d.initial_score), fmt(d.final_score)),
+    "ok"
+  );
+}
+
+worker.onmessage = ({ data: d }) => {
+  if (d.type === "ready") return readyResolve(d.meta);
+  if (d.type === "random") return randomResolve?.(d);
+  if (d.type === "error" && d.run == null) {
+    return setStatus(t("Could not load Python in this browser.") + ` (${d.message})`, "error");
+  }
+  if (d.run !== runId || !running) return; // stale message from a stopped run
+  if (d.type === "init") onInit(d);
+  else if (d.type === "progress") onProgress(d);
+  else if (d.type === "done") onDone(d);
+  else if (d.type === "error") {
+    setRunning(false);
+    setStatus(d.message, "error");
+  }
+};
+
 function stop() {
-  if (!source) return;
-  source.close();
-  source = null;
+  if (!running) return;
+  worker.postMessage({ cmd: "stop" });
   setRunning(false);
   $("s-reason").textContent = t(REASONS.stopped);
   setStatus(t("Stopped. Showing the last state."));
@@ -473,12 +478,11 @@ $("stop").addEventListener("click", stop);
   $("lang-toggle").addEventListener("click", switchLanguage);
   buildParams();
   resetCharts();
-  try {
-    META = await (await fetch("/api/meta")).json();
-    CELL_LINES = Array.from({ length: 125 }, () => []);
-    META.lines.forEach((line, l) => line.forEach((c) => CELL_LINES[c].push(l)));
-    await shuffle();
-  } catch {
-    setStatus(t("Could not load data from the server."), "error");
-  }
+  $("run").disabled = $("shuffle").disabled = true;
+  setStatus(t("Loading Python… (the first visit downloads ~15 MB)"));
+  META = await workerReady;
+  CELL_LINES = Array.from({ length: 125 }, () => []);
+  META.lines.forEach((line, l) => line.forEach((c) => CELL_LINES[c].push(l)));
+  await shuffle();
+  $("run").disabled = $("shuffle").disabled = false;
 })();

@@ -25,6 +25,8 @@ def test_index_served():
     res = client.get("/")
     assert res.status_code == 200 and "Magic Cube Solver" in res.text
     assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/solver-worker.js").status_code == 200
+    assert "def steepest_hill_climb" in client.get("/py/solvers.py").text
 
 
 def test_solve_streams_init_progress_done():

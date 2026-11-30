@@ -205,6 +205,8 @@ def solve_genetic(p: GeneticParams = Depends()):
 # Frontend
 # --------------------------------------------------------------------------- #
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR / "static"), name="static")
+# The page runs src/core in the browser (Pyodide); the worker fetches it from /py.
+app.mount("/py", StaticFiles(directory=FRONTEND_DIR.parent / "core"), name="py")
 
 
 @app.get("/", include_in_schema=False)
